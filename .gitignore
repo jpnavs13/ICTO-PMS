@@ -13,3 +13,18 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Google Services
+app/google-services.json
+
+# Signing files
+*.jks
+*.keystore
+*.p12
+
+# Excel files with sensitive inventory data
+refs/*.xlsx
+refs/*.xls
+refs/*.docx
+refs/*.pdf
+refs/*.jpg
