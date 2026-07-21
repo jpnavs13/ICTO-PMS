@@ -69,12 +69,18 @@ fun AppNavHost(
         composable(Screen.Scanner.route) {
             ScannerScreen(
                 onScanned = { code ->
-                    val cleaned = code.trim()
-                    navController.navigate(Screen.AssetForm.createRoute(prefillData = cleaned)) {
-                        popUpTo(Screen.Scanner.route) { inclusive = true }
+                    if (code.isNotBlank()) {
+                        val cleaned = code.trim()
+                        navController.navigate(Screen.AssetForm.createRoute(prefillData = cleaned)) {
+                            popUpTo(Screen.Scanner.route) { inclusive = true }
+                        }
                     }
                 },
-                onBack = { navController.popBackStack() }
+                onBack = { 
+                    if (navController.currentDestination?.route == Screen.Scanner.route) {
+                        navController.popBackStack()
+                    }
+                }
             )
         }
 

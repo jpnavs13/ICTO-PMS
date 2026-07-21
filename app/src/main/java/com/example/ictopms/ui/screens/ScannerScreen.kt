@@ -27,16 +27,21 @@ fun ScannerScreen(
 
     // Automatically trigger scanner when entering the screen
     LaunchedEffect(Unit) {
-        scanner.startScan()
-            .addOnSuccessListener { barcode ->
-                val rawValue = barcode.rawValue
-                if (rawValue != null) {
-                    onScanned(rawValue)
+        try {
+            scanner.startScan()
+                .addOnSuccessListener { barcode ->
+                    barcode.rawValue?.let { onScanned(it) }
                 }
-            }
-            .addOnFailureListener { e ->
-                Toast.makeText(context, "Scanner failed: ${e.message}", Toast.LENGTH_SHORT).show()
-            }
+                .addOnFailureListener { e ->
+                    Toast.makeText(context, "Scanner failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+                .addOnCanceledListener {
+                    // If user cancels, we might want to stay on screen or go back
+                    // For now, let's just let them stay on the manual entry screen
+                }
+        } catch (e: Exception) {
+            Toast.makeText(context, "Could not start scanner", Toast.LENGTH_SHORT).show()
+        }
     }
 
     Scaffold(
