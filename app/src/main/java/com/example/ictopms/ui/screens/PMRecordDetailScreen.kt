@@ -1,17 +1,24 @@
 package com.example.ictopms.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.example.ictopms.data.model.PMRecord
+import com.example.ictopms.util.SignatureCodec
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -27,7 +34,11 @@ fun PMRecordDetailScreen(
         topBar = {
             TopAppBar(
                 title = { Text("PM Record") },
-                navigationIcon = { IconButton(onClick = onBack) { Text("<") } },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
                 actions = {
                     IconButton(onClick = onGeneratePdf) { Icon(Icons.Default.PictureAsPdf, "Export PDF") }
                 }
@@ -49,13 +60,14 @@ fun PMRecordDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
+                    val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()) }
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(record.pmCode, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("Technician: ", style = MaterialTheme.typography.bodyMedium)
-                            Text("Designation: ", style = MaterialTheme.typography.bodyMedium)
-                            Text("Date: ", style = MaterialTheme.typography.bodyMedium)
+                            Text("Technician: ${record.technicianName}", style = MaterialTheme.typography.bodyMedium)
+                            Text("Designation: ${record.designation}", style = MaterialTheme.typography.bodyMedium)
+                            Text("Date: ${dateFormat.format(Date(record.date))}", style = MaterialTheme.typography.bodyMedium)
                             Spacer(modifier = Modifier.height(4.dp))
                             Surface(
                                 color = if (record.status == "completed") MaterialTheme.colorScheme.primaryContainer
@@ -76,10 +88,9 @@ fun PMRecordDetailScreen(
                     Text("Tasks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
 
-                var currentCategory = ""
-                items(record.tasks) { task ->
-                    if (task.category != currentCategory) {
-                        currentCategory = task.category
+                itemsIndexed(record.tasks) { index, task ->
+                    val showCategoryHeader = index == 0 || record.tasks[index - 1].category != task.category
+                    if (showCategoryHeader) {
                         Text(
                             task.category,
                             style = MaterialTheme.typography.titleSmall,
@@ -128,10 +139,22 @@ fun PMRecordDetailScreen(
 
                 if (record.signature.isNotBlank()) {
                     item {
+                        val signatureBitmap = remember(record.signature) {
+                            SignatureCodec.decodeBase64ToBitmap(record.signature)
+                        }
                         Text("Signature", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Card(modifier = Modifier.fillMaxWidth().height(100.dp)) {
+                        Card(modifier = Modifier.fillMaxWidth().height(120.dp)) {
                             Box(modifier = Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
-                                Text("Digital Signature", style = MaterialTheme.typography.bodyMedium)
+                                if (signatureBitmap != null) {
+                                    Image(
+                                        bitmap = signatureBitmap.asImageBitmap(),
+                                        contentDescription = "Technician Signature",
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                } else {
+                                    Text("Digital Signature", style = MaterialTheme.typography.bodyMedium)
+                                }
                             }
                         }
                     }
@@ -139,12 +162,21 @@ fun PMRecordDetailScreen(
 
                 if (record.photos.isNotEmpty()) {
                     item {
-                        Text("Photos ()", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Photos (${record.photos.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     items(record.photos) { photo ->
+                        val imageModel = photo.storageUrl.ifBlank { photo.uri }
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Image, null, modifier = Modifier.size(40.dp))
+                                if (imageModel.isNotBlank()) {
+                                    AsyncImage(
+                                        model = imageModel,
+                                        contentDescription = "PM Photo",
+                                        modifier = Modifier.size(60.dp)
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Image, null, modifier = Modifier.size(40.dp))
+                                }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(photo.caption.ifBlank { "Photo" }, style = MaterialTheme.typography.bodyMedium)
                             }

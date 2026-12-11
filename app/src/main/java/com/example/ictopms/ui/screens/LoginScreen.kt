@@ -3,8 +3,10 @@ package com.example.ictopms.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
@@ -29,7 +31,7 @@ fun LoginScreen(
     isLoading: Boolean,
     error: String?
 ) {
-    var email by remember { mutableStateOf("admin@icto.wpu.edu.ph") }
+    var email by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
 
     val brandGradient = Brush.verticalGradient(
@@ -37,12 +39,17 @@ fun LoginScreen(
     )
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+        ) {
             // Header with brand colors and Logo
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.35f)
+                    .height(220.dp)
                     .background(brandGradient, shape = RoundedCornerShape(bottomStart = 64.dp)),
                 contentAlignment = Alignment.Center
             ) {
@@ -114,7 +121,7 @@ fun LoginScreen(
                 Spacer(modifier = Modifier.height(32.dp))
 
                 Button(
-                    onClick = { onLogin(email, pin) },
+                    onClick = { onLogin(email.trim(), pin) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
@@ -129,10 +136,10 @@ fun LoginScreen(
                     }
                 }
                 
-                Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.height(32.dp))
                 
                 Text(
-                    text = "© 2024 ICTO - Western Philippines University",
+                    text = "© 2026 ICTO - Western Philippines University",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                 )

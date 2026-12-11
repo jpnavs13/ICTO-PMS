@@ -22,6 +22,9 @@ app/google-services.json
 *.keystore
 *.p12
 
+# Generated agent artifacts
+.artifacts/
+
 # Excel files with sensitive inventory data
 refs/*.xlsx
 refs/*.xls

@@ -7,7 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.LocationOn
@@ -37,19 +37,33 @@ fun AssetFormScreen(
 ) {
     val scrollState = rememberScrollState()
 
-    var article by remember { mutableStateOf(existingAsset?.article ?: "") }
-    var brand by remember { mutableStateOf(existingAsset?.brand ?: "") }
-    var model by remember { mutableStateOf(existingAsset?.model ?: "") }
-    var serialNumber by remember { mutableStateOf(existingAsset?.serialNumber ?: "") }
-    var equipmentType by remember { mutableStateOf(existingAsset?.equipmentType ?: "") }
-    var office by remember { mutableStateOf(existingAsset?.office ?: "ICTO") }
-    var location by remember { mutableStateOf(existingAsset?.location ?: "") }
-    var endUser by remember { mutableStateOf(existingAsset?.endUser ?: "") }
-    var propertyNo by remember { mutableStateOf(existingAsset?.propertyNo ?: prefillData ?: "") }
-    var cpu by remember { mutableStateOf(existingAsset?.cpu ?: "") }
-    var fundSource by remember { mutableStateOf(existingAsset?.fundSource ?: "") }
-    var unitCost by remember { mutableStateOf(if (existingAsset != null && existingAsset.unitCost != 0.0) existingAsset.unitCost.toString() else "") }
-    var dateAcquired by remember { mutableStateOf("") }
+    var article by remember(existingAsset) { mutableStateOf(existingAsset?.article ?: "") }
+    var brand by remember(existingAsset) { mutableStateOf(existingAsset?.brand ?: "") }
+    var model by remember(existingAsset) { mutableStateOf(existingAsset?.model ?: "") }
+    var serialNumber by remember(existingAsset) { mutableStateOf(existingAsset?.serialNumber ?: "") }
+    var equipmentType by remember(existingAsset) { mutableStateOf(existingAsset?.equipmentType ?: "") }
+    var office by remember(existingAsset) { mutableStateOf(existingAsset?.office ?: "ICTO") }
+    var location by remember(existingAsset) { mutableStateOf(existingAsset?.location ?: "") }
+    var endUser by remember(existingAsset) { mutableStateOf(existingAsset?.endUser ?: "") }
+    var propertyNo by remember(existingAsset, prefillData) {
+        mutableStateOf(existingAsset?.propertyNo ?: prefillData ?: "")
+    }
+    var cpu by remember(existingAsset) { mutableStateOf(existingAsset?.cpu ?: "") }
+    var fundSource by remember(existingAsset) { mutableStateOf(existingAsset?.fundSource ?: "") }
+    var unitCost by remember(existingAsset) {
+        mutableStateOf(
+            if (existingAsset != null && existingAsset.unitCost != 0.0) existingAsset.unitCost.toString() else ""
+        )
+    }
+    var dateAcquired by remember(existingAsset) {
+        mutableStateOf(
+            if (existingAsset != null && existingAsset.dateAcquired > 0L) {
+                SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(existingAsset.dateAcquired))
+            } else {
+                ""
+            }
+        )
+    }
 
     val isEditing = existingAsset != null
 
@@ -59,7 +73,7 @@ fun AssetFormScreen(
                 title = { Text(if (isEditing) "Edit Asset Detail" else "Register New Asset", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -125,29 +139,42 @@ fun AssetFormScreen(
                         label = "Unit Cost (PHP)", 
                         keyboardType = KeyboardType.Decimal
                     )
+                    CustomTextField(
+                        value = dateAcquired,
+                        onValueChange = { dateAcquired = it },
+                        label = "Date Acquired (YYYY-MM-DD)"
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Button(
                     onClick = {
-                        val asset = Asset(
-                            id = existingAsset?.id ?: "",
-                            article = article,
-                            brand = brand,
-                            model = model,
-                            serialNumber = serialNumber,
-                            equipmentType = equipmentType,
-                            office = office,
-                            location = location,
-                            endUser = endUser,
-                            propertyNo = propertyNo,
-                            cpu = cpu,
-                            fundSource = fundSource,
+                        val base = existingAsset ?: Asset()
+                        val parsedDateAcquired = if (dateAcquired.isNotBlank()) {
+                            try {
+                                SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateAcquired.trim())?.time
+                                    ?: base.dateAcquired
+                            } catch (_: Exception) {
+                                base.dateAcquired
+                            }
+                        } else {
+                            0L
+                        }
+                        val asset = base.copy(
+                            article = article.trim(),
+                            brand = brand.trim(),
+                            model = model.trim(),
+                            serialNumber = serialNumber.trim(),
+                            equipmentType = equipmentType.trim(),
+                            office = office.trim().ifBlank { "ICTO" },
+                            location = location.trim(),
+                            endUser = endUser.trim(),
+                            propertyNo = propertyNo.trim(),
+                            cpu = cpu.trim(),
+                            fundSource = fundSource.trim(),
                             unitCost = unitCost.toDoubleOrNull() ?: 0.0,
-                            dateAcquired = try {
-                                SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(dateAcquired)?.time ?: 0L
-                            } catch (_: Exception) { 0L }
+                            dateAcquired = parsedDateAcquired
                         )
                         onSave(asset)
                     },

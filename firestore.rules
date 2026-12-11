@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isRegisteredUser() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isRegisteredUser() && userProfile().role == 'admin';
+    }
+
+    // Users collection: only admins can create/delete users or change roles.
+    // Users may read their own profile; admins can read all profiles.
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if isAdmin();
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.uid == resource.data.uid
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Assets collection: registered staff can read/create/update; only admins can delete.
+    match /assets/{assetId} {
+      allow read, create, update: if isRegisteredUser();
+      allow delete: if isAdmin();
+    }
+
+    // Counters collection: atomic per-office PMS ID sequence counters.
+    match /counters/{office} {
+      allow read, create, update: if isRegisteredUser();
+      allow delete: if false;
+    }
+
+    // PM Records: once completed, records are locked unless edited by an admin.
+    match /pm_records/{recordId} {
+      allow read, create: if isRegisteredUser();
+      allow update: if isRegisteredUser() && (
+        resource.data.status != 'completed' || isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Audit logs: append-only by the acting user; readable only by admins.
+    match /audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isRegisteredUser() && request.resource.data.user_id == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

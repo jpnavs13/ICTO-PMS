@@ -1,5 +1,6 @@
 package com.example.ictopms.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +9,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +36,7 @@ fun DashboardScreen(
     onScanQr: () -> Unit,
     onAddAsset: () -> Unit,
     onViewInventory: () -> Unit,
+    onBatchPrint: () -> Unit = {},
     onUserManagement: () -> Unit,
     onSettings: () -> Unit,
     onLogout: () -> Unit
@@ -58,7 +62,7 @@ fun DashboardScreen(
                 ),
                 actions = {
                     IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings") }
-                    IconButton(onClick = onLogout) { Icon(Icons.Default.Logout, "Logout") }
+                    IconButton(onClick = onLogout) { Icon(Icons.AutoMirrored.Filled.Logout, "Logout") }
                 }
             )
         }
@@ -139,7 +143,8 @@ fun DashboardScreen(
             ) {
                 item { ActionTile("Scan QR", Icons.Default.QrCodeScanner, MaterialTheme.colorScheme.primary, onScanQr) }
                 item { ActionTile("Add Asset", Icons.Default.Add, MaterialTheme.colorScheme.secondary, onAddAsset) }
-                item { ActionTile("Inventory", Icons.Default.List, MaterialTheme.colorScheme.primary, onViewInventory) }
+                item { ActionTile("Inventory", Icons.AutoMirrored.Filled.List, MaterialTheme.colorScheme.primary, onViewInventory) }
+                item { ActionTile("Print A4 Tags", Icons.Default.Print, MaterialTheme.colorScheme.secondary, onBatchPrint) }
                 if (userRole == "admin") {
                     item { ActionTile("Users", Icons.Default.People, MaterialTheme.colorScheme.tertiary, onUserManagement) }
                 }
@@ -175,7 +180,7 @@ fun ActionTile(label: String, icon: ImageVector, color: Color, onClick: () -> Un
         modifier = Modifier.height(100.dp),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.1f)),
-        border = CardDefaults.outlinedCardBorder().copy(width = 1.dp, brush = Brush.linearGradient(listOf(color.copy(alpha = 0.5f), color)))
+        border = BorderStroke(1.dp, Brush.linearGradient(listOf(color.copy(alpha = 0.5f), color)))
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),

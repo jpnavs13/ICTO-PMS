@@ -7,6 +7,7 @@ import com.example.ictopms.data.model.PMPhoto
 import com.example.ictopms.data.model.PMRecord
 import com.example.ictopms.data.model.PMTask
 import com.example.ictopms.data.repository.AssetRepository
+import com.example.ictopms.data.repository.AuditRepository
 import com.example.ictopms.data.repository.PMRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,35 +28,71 @@ data class PMUiState(
 class PMViewModel : ViewModel() {
     private val repository = PMRepository()
     private val assetRepository = AssetRepository()
+    private val auditRepository = AuditRepository()
     private val _state = MutableStateFlow(PMUiState())
     val state: StateFlow<PMUiState> = _state
 
-    fun startNewChecklist(assetId: String, technicianId: String, technicianName: String, designation: String) {
-        val tasks = ChecklistTemplate.categories.flatMap { cat ->
-            cat.tasks.map { PMTask(category = cat.name, task = it, status = "ok") }
+    fun startNewChecklist(
+        assetId: String,
+        pmsCode: String,
+        technicianId: String,
+        technicianName: String,
+        designation: String
+    ) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(isLoading = true, error = null)
+            val existingDraft = repository.getDraftRecord(assetId, technicianId)
+
+            if (existingDraft != null) {
+                _state.value = _state.value.copy(
+                    record = existingDraft,
+                    tasks = existingDraft.tasks,
+                    findings = existingDraft.findings,
+                    signature = existingDraft.signature,
+                    photos = existingDraft.photos,
+                    isLoading = false
+                )
+            } else {
+                val now = System.currentTimeMillis()
+                val existingHistory = repository.getRecordsForAsset(assetId)
+                val todaySeq = PMRepository.countRecordsOnSameDay(existingHistory, now) + 1
+                val tasks = ChecklistTemplate.categories.flatMap { cat ->
+                    cat.tasks.map { PMTask(category = cat.name, task = it, status = "ok") }
+                }
+                val record = PMRecord(
+                    assetId = assetId,
+                    pmCode = assetRepository.generatePmCode(pmsCode, todaySeq, now),
+                    technicianId = technicianId,
+                    technicianName = technicianName,
+                    designation = designation,
+                    date = now,
+                    tasks = tasks
+                )
+                _state.value = _state.value.copy(
+                    record = record,
+                    tasks = tasks,
+                    findings = "",
+                    signature = "",
+                    photos = emptyList(),
+                    isLoading = false,
+                    history = existingHistory
+                )
+            }
         }
-        val record = PMRecord(
-            assetId = assetId,
-            pmCode = assetRepository.generatePmCode(assetId, 1),
-            technicianId = technicianId,
-            technicianName = technicianName,
-            designation = designation,
-            tasks = tasks
-        )
-        _state.value = PMUiState(record = record, tasks = tasks)
     }
 
     fun loadExistingChecklist(recordId: String) {
         viewModelScope.launch {
-            _state.value = _state.value.copy(isLoading = true)
+            _state.value = _state.value.copy(isLoading = true, error = null)
             val record = repository.getRecord(recordId)
             if (record != null) {
-                _state.value = PMUiState(
+                _state.value = _state.value.copy(
                     record = record,
                     tasks = record.tasks,
                     findings = record.findings,
                     signature = record.signature,
-                    photos = record.photos
+                    photos = record.photos,
+                    isLoading = false
                 )
             } else {
                 _state.value = _state.value.copy(isLoading = false, error = "Record not found")
@@ -91,39 +128,93 @@ class PMViewModel : ViewModel() {
         }
     }
 
-    fun saveDraft() {
+    fun saveDraft(onPendingPhotosQueued: (String) -> Unit = {}) {
+        val s = _state.value
+        val baseRecord = s.record ?: run {
+            _state.value = s.copy(error = "No active checklist to save")
+            return
+        }
         viewModelScope.launch {
-            _state.value = _state.value.copy(isSaving = true)
-            val s = _state.value
-            val record = s.record?.copy(
+            _state.value = _state.value.copy(isSaving = true, error = null)
+            val targetId = baseRecord.id.ifBlank { repository.allocateRecordId() }
+            val uploadedPhotos = repository.uploadPendingPhotos(baseRecord.assetId, targetId, s.photos)
+            val recordToSave = baseRecord.copy(
+                id = targetId,
                 tasks = s.tasks,
                 findings = s.findings,
                 signature = s.signature,
-                photos = s.photos,
+                photos = uploadedPhotos,
                 status = "draft"
-            ) ?: return@launch
-            repository.saveRecord(record)
-            _state.value = _state.value.copy(isSaving = false)
+            )
+
+            val savedId = repository.saveRecord(recordToSave)
+            if (savedId != null) {
+                if (uploadedPhotos.any { !it.uploaded && it.uri.isNotBlank() }) {
+                    onPendingPhotosQueued(savedId)
+                }
+                _state.value = _state.value.copy(
+                    record = recordToSave.copy(id = savedId),
+                    photos = uploadedPhotos,
+                    isSaving = false
+                )
+            } else {
+                _state.value = _state.value.copy(isSaving = false, error = "Failed to save draft")
+            }
         }
     }
 
-    fun completeChecklist(assetId: String) {
+    fun completeChecklist(
+        assetId: String,
+        onPendingPhotosQueued: (String) -> Unit = {},
+        onSuccess: () -> Unit = {}
+    ) {
+        val s = _state.value
+        val baseRecord = s.record ?: run {
+            _state.value = s.copy(error = "No active checklist to complete")
+            return
+        }
         viewModelScope.launch {
-            _state.value = _state.value.copy(isSaving = true)
-            val s = _state.value
-            val record = s.record?.copy(
+            _state.value = _state.value.copy(isSaving = true, error = null)
+            val targetId = baseRecord.id.ifBlank { repository.allocateRecordId() }
+            val uploadedPhotos = repository.uploadPendingPhotos(assetId, targetId, s.photos)
+            val record = baseRecord.copy(
+                id = targetId,
                 tasks = s.tasks,
                 findings = s.findings,
                 signature = s.signature,
-                photos = s.photos,
+                photos = uploadedPhotos,
                 status = "completed"
-            ) ?: return@launch
-            val id = repository.saveRecord(record)
-            if (id != null) {
-                val nextPm = assetRepository.calculateNextPmDate()
-                assetRepository.updatePmDates(assetId, System.currentTimeMillis(), nextPm)
+            )
+            val savedId = repository.saveRecord(record)
+            if (savedId != null) {
+                if (uploadedPhotos.any { !it.uploaded && it.uri.isNotBlank() }) {
+                    onPendingPhotosQueued(savedId)
+                }
+                val lastPm = record.date
+                val nextPm = assetRepository.calculateNextPmDate(lastPm)
+                assetRepository.updatePmDates(assetId, lastPm, nextPm)
+                assetRepository.unlockDevice(assetId)
+                auditRepository.log(
+                    action = "complete",
+                    entityType = "pm_record",
+                    entityId = savedId,
+                    userId = record.technicianId,
+                    userName = record.technicianName
+                )
+                val updatedHistory = repository.getRecordsForAsset(assetId)
+                _state.value = _state.value.copy(
+                    isSaving = false,
+                    record = record.copy(id = savedId),
+                    photos = uploadedPhotos,
+                    history = updatedHistory
+                )
+                onSuccess()
+            } else {
+                _state.value = _state.value.copy(
+                    isSaving = false,
+                    error = "Failed to complete inspection. Please try again."
+                )
             }
-            _state.value = _state.value.copy(isSaving = false, record = record.copy(id = id ?: ""))
         }
     }
 
@@ -136,22 +227,26 @@ class PMViewModel : ViewModel() {
 
     fun loadRecordDetail(recordId: String) {
         viewModelScope.launch {
-            _state.value = _state.value.copy(isLoading = true)
+            _state.value = _state.value.copy(isLoading = true, error = null)
             val record = repository.getRecord(recordId)
             if (record != null) {
-                _state.value = PMUiState(
+                _state.value = _state.value.copy(
                     record = record,
                     tasks = record.tasks,
                     findings = record.findings,
                     signature = record.signature,
-                    photos = record.photos
+                    photos = record.photos,
+                    isLoading = false
                 )
+            } else {
+                _state.value = _state.value.copy(isLoading = false, error = "Record not found")
             }
-            _state.value = _state.value.copy(isLoading = false)
         }
     }
 
-    fun clearState() {
-        _state.value = PMUiState()
+    suspend fun fetchCompletedRecords(): List<PMRecord> = repository.getAllCompletedRecords()
+
+    fun clearError() {
+        _state.value = _state.value.copy(error = null)
     }
 }

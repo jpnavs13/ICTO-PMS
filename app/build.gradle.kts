@@ -6,16 +6,12 @@ plugins {
 
 android {
     namespace = "com.example.ictopms"
-    compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
-        }
-    }
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.example.ictopms"
         minSdk = 29
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0"
 
@@ -24,9 +20,11 @@ android {
 
     buildTypes {
         release {
-            optimization {
-                enable = false
-            }
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
     compileOptions {
@@ -60,10 +58,14 @@ dependencies {
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
-    implementation(libs.play.services.code.scanner)
+    implementation(libs.camera.mlkit)
+    implementation(libs.mlkit.barcode)
     implementation(libs.accompanist.permissions)
     implementation(libs.apache.poi)
     implementation(libs.apache.poi.ooxml)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network)
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

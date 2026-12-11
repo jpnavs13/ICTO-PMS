@@ -1,46 +1,42 @@
 package com.example.ictopms.ui.screens
 
-import android.widget.Toast
+import android.Manifest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.example.ictopms.ui.components.ScannerView
+import com.google.accompanist.permissions.ExperimentalPermissionsApi
+import com.google.accompanist.permissions.isGranted
+import com.google.accompanist.permissions.rememberPermissionState
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
 fun ScannerScreen(
     onScanned: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
 ) {
-    val context = LocalContext.current
     var scannedCode by remember { mutableStateOf("") }
-    var isProcessing by remember { mutableStateOf(false) }
+    var isProcessing by remember { mutableStateOf(value = false) }
 
-    // Initialize the Google Code Scanner
-    val scanner = remember { GmsBarcodeScanning.getClient(context) }
+    LaunchedEffect(isProcessing) {
+        if (isProcessing) {
+            kotlinx.coroutines.delay(3000)
+            isProcessing = false
+        }
+    }
 
-    // Automatically trigger scanner when entering the screen
+    val cameraPermissionState = rememberPermissionState(Manifest.permission.CAMERA)
+
     LaunchedEffect(Unit) {
-        try {
-            scanner.startScan()
-                .addOnSuccessListener { barcode ->
-                    barcode.rawValue?.let { onScanned(it) }
-                }
-                .addOnFailureListener { e ->
-                    Toast.makeText(context, "Scanner failed: ${e.message}", Toast.LENGTH_SHORT).show()
-                }
-                .addOnCanceledListener {
-                    // If user cancels, we might want to stay on screen or go back
-                    // For now, let's just let them stay on the manual entry screen
-                }
-        } catch (e: Exception) {
-            Toast.makeText(context, "Could not start scanner", Toast.LENGTH_SHORT).show()
+        if (!cameraPermissionState.status.isGranted) {
+            cameraPermissionState.launchPermissionRequest()
         }
     }
 
@@ -48,7 +44,11 @@ fun ScannerScreen(
         topBar = {
             TopAppBar(
                 title = { Text("QR Scanner") },
-                navigationIcon = { IconButton(onClick = onBack) { Text("<") } }
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
             )
         }
     ) { padding ->
@@ -63,21 +63,23 @@ fun ScannerScreen(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Google Code Scanner", style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text("The scanner should open automatically.", fontSize = 14.sp)
-                    Text("If it doesn't, use the manual entry below.", fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Button(onClick = {
-                        scanner.startScan()
-                            .addOnSuccessListener { barcode ->
-                                barcode.rawValue?.let { onScanned(it) }
+                if (cameraPermissionState.status.isGranted) {
+                    ScannerView(
+                        onQrScanned = { code ->
+                            if (!isProcessing) {
+                                isProcessing = true
+                                onScanned(code)
                             }
-                    }) {
-                        Text("Open Scanner Again")
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Camera permission required", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = { cameraPermissionState.launchPermissionRequest() }) {
+                            Text("Grant Permission")
+                        }
                     }
                 }
             }

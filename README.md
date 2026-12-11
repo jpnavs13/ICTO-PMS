@@ -24,10 +24,11 @@ A professional Android application designed for the **Information and Communicat
 1. Clone this repository.
 2. Place your `google-services.json` in the `app/` directory.
 3. Enable **Email/Password Authentication** and **Cloud Firestore** in your Firebase Console.
-4. Set Firestore rules to allow authenticated access:
-   ```javascript
-   allow read, write: if request.auth != null;
+4. Deploy the included security rules and composite indexes (`firestore.rules`, `storage.rules`, and `firestore.indexes.json`) via Firebase CLI:
+   ```bash
+   firebase deploy --only firestore:rules,firestore:indexes,storage
    ```
+   Never use open rules (`allow read, write: if request.auth != null;`) in production.
 5. Build and run the app on an Android device (Min SDK 29).
 
 ## 📄 License

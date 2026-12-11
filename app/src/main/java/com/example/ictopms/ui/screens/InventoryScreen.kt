@@ -1,6 +1,7 @@
 package com.example.ictopms.ui.screens
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -9,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ictopms.data.model.Asset
 import com.example.ictopms.util.ExcelImporter
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,16 +33,30 @@ fun InventoryScreen(
     onAssetClick: (String) -> Unit,
     onAddClick: () -> Unit,
     onImportClick: (List<Asset>) -> Unit,
+    onBatchPrint: () -> Unit = {},
     onBack: () -> Unit,
     isLoading: Boolean
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val excelLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { uri: Uri? ->
             uri?.let {
-                val importedAssets = ExcelImporter.parseExcelFile(context, it)
-                onImportClick(importedAssets)
+                scope.launch {
+                    val result = ExcelImporter.parseExcelFile(context, it)
+                    result
+                        .onSuccess { importedAssets ->
+                            if (importedAssets.isEmpty()) {
+                                Toast.makeText(context, "No valid rows found in spreadsheet", Toast.LENGTH_SHORT).show()
+                            } else {
+                                onImportClick(importedAssets)
+                            }
+                        }
+                        .onFailure { e ->
+                            Toast.makeText(context, "Import failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                        }
+                }
             }
         }
     )
@@ -50,12 +67,20 @@ fun InventoryScreen(
                 title = { Text("Asset Inventory", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    IconButton(onClick = { 
-                        excelLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    IconButton(onClick = onBatchPrint) {
+                        Icon(Icons.Default.Print, contentDescription = "Print A4 Stickers")
+                    }
+                    IconButton(onClick = {
+                        excelLauncher.launch(
+                            arrayOf(
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                "application/vnd.ms-excel"
+                            )
+                        )
                     }) {
                         Icon(Icons.Default.FileUpload, contentDescription = "Import Excel")
                     }
@@ -188,7 +213,7 @@ private fun AssetListItem(asset: Asset, onClick: () -> Unit) {
                     )
                 }
             }
-            StatusBadge(status = asset.status)
+            StatusBadge(status = asset.computedStatus)
         }
     }
 }

@@ -6,6 +6,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,7 +32,9 @@ fun AssetDetailScreen(
     lockedByName: String?,
     currentUserId: String?,
     currentUserName: String?,
+    isAdmin: Boolean = false,
     onStartPm: () -> Unit,
+    onForceUnlock: () -> Unit = {},
     onEdit: () -> Unit,
     onPrint: () -> Unit,
     onDelete: () -> Unit,
@@ -38,19 +42,25 @@ fun AssetDetailScreen(
     onRecordClick: (String) -> Unit,
     isLoading: Boolean
 ) {
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Asset Information", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onPrimary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onPrimary)
                     }
                 },
                 actions = {
                     IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Edit", tint = MaterialTheme.colorScheme.onPrimary) }
                     IconButton(onClick = onPrint) { Icon(Icons.Default.Print, "Print", tint = MaterialTheme.colorScheme.onPrimary) }
-                    IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.onPrimary) }
+                    if (isAdmin) {
+                        IconButton(onClick = { showDeleteConfirm = true }) {
+                            Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.onPrimary)
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -112,10 +122,10 @@ fun AssetDetailScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
-                                    StatusBadge(asset.status)
+                                    StatusBadge(asset.computedStatus)
                                 }
                                 
-                                Divider(modifier = Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                                 
                                 Row(modifier = Modifier.fillMaxWidth()) {
                                     InfoChip(Icons.Default.Place, "${asset.office} - ${asset.location}")
@@ -184,7 +194,7 @@ fun AssetDetailScreen(
                             MaintenanceRow(
                                 "Next PM Due",
                                 if (asset.nextPmDue > 0) SimpleDateFormat("MMMM dd, yyyy", Locale.getDefault()).format(Date(asset.nextPmDue)) else "Schedule pending",
-                                if (asset.status == "overdue") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
+                                if (asset.computedStatus == "overdue") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
                             )
                         }
                     }
@@ -199,17 +209,25 @@ fun AssetDetailScreen(
                             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.error)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    "Locked: Currently being inspected by $lockedByName",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.error
-                                )
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.error)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        "Locked: Currently being inspected by $lockedByName",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                if (isAdmin) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    OutlinedButton(
+                                        onClick = onForceUnlock,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Force Unlock (Admin)")
+                                    }
+                                }
                             }
                         }
                     } else {
@@ -222,7 +240,7 @@ fun AssetDetailScreen(
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
                         ) {
-                            Icon(Icons.Default.FactCheck, null)
+                            Icon(Icons.AutoMirrored.Filled.FactCheck, null)
                             Spacer(modifier = Modifier.width(12.dp))
                             Text("START NEW INSPECTION", fontWeight = FontWeight.Bold)
                         }
@@ -245,6 +263,26 @@ fun AssetDetailScreen(
                 }
             }
         }
+    }
+
+    if (showDeleteConfirm && asset != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete Asset") },
+            text = { Text("Are you sure you want to delete ${asset.pmsCode} (${asset.article.ifBlank { asset.equipmentType }})? This cannot be undone.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
